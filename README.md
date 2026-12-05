@@ -95,9 +95,17 @@ ffplay -f v4l2 /dev/video10                  # live picture
 |---|---|---|
 | Zoom, Chrome | works (tested) | pick "Supercamera Endoscope" |
 | `ffplay -f v4l2 /dev/video10` | works (tested) | |
-| Cheese 44 (via PipeWire) | works (tested) | if it's missing or crashes, see Troubleshooting |
-| GNOME Snapshot 46 | unreliable | crashed in early testing on PipeWire 1.0.5 (see `experimental/`) |
-| OBS, VLC, other V4L2 apps | should work, not tested | device `/dev/video10` |
+| Cheese 44, GNOME Snapshot 46 (via PipeWire) | **crash** on Ubuntu 24.04 | see below |
+| guvcview, OBS, VLC, other V4L2 apps | should work, not tested | device `/dev/video10` |
+
+**Cheese and Snapshot are not supported on Ubuntu 24.04.** Both apps read the camera through
+PipeWire, and both segfault on the endoscope, usually within a second of opening it. Core
+dumps show the apps reading frame buffers after PipeWire has released them. Reading the
+same PipeWire stream with `gst-launch-1.0 pipewiresrc` works, and the bridge keeps
+streaming at 20 fps, so the bug is in the PipeWire 1.0.5 client path, not in this
+project. Cheese happened to work once right after a reboot, then crashed again after the
+endoscope was replugged. If you want a GNOME-style camera app, `guvcview` reads V4L2
+directly. Retest Cheese and Snapshot on PipeWire 1.2 or newer.
 
 The endoscope only appears in apps **while it is plugged in**. That comes from
 `exclusive_caps=1`.
@@ -120,15 +128,15 @@ so Snapshot goes too:
 sudo apt remove gstreamer1.0-libcamera gnome-snapshot
 ```
 
-**Cheese/Snapshot crashes on launch every time.** The app reopens the last camera it used.
-Reset it:
+**Cheese/Snapshot crashes on every launch** after you once picked the endoscope in it. The app
+reopens the last camera it used. Reset it:
 
 ```bash
 gsettings reset org.gnome.Cheese camera
 gsettings reset org.gnome.Snapshot last-camera-id
 ```
 
-**Camera missing in PipeWire apps (Cheese), but `ffplay /dev/video10` works.** PipeWire
+**Endoscope missing from PipeWire's camera list, but `ffplay /dev/video10` works.** PipeWire
 1.0 / WirePlumber 0.4 probe a V4L2 device's capabilities only once. Because of
 `exclusive_caps=1`, a probe made before the endoscope was streaming finds no camera.
 Run `systemctl --user restart wireplumber` with the endoscope plugged in, or reboot.

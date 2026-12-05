@@ -23,6 +23,8 @@ Update (later on 2026-12-05): after a reboot, with the normal install only (none
 files here active), Cheese shows and plays the endoscope through PipeWire's own V4L2
 source. The earlier crashes may have come from the stale source or from these experiments
 being active. Snapshot has not been retested.
+After a replug, Cheese and Snapshot both segfaulted again (same signatures as above), so
+the post-reboot success was luck, not a fix.
 
 Files here: the publisher script, its user unit, and a WirePlumber rule that hides
 PipeWire's own /dev/video10 source. Revisit on a newer PipeWire (1.2+).
