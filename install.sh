@@ -19,7 +19,8 @@ install -m 0644 system/supercamera-v4l2loopback.conf /etc/modprobe.d/supercamera
 # Cheese crashes on the endoscope when it reads it through PipeWire (see README);
 # make Cheese read cameras directly through V4L2 instead.
 if [[ -x /usr/bin/cheese ]]; then
-    install -m 0755 system/cheese-v4l2 /usr/local/bin/cheese-v4l2
+    install -m 0755 system/cheese /usr/local/bin/cheese
+    rm -f /usr/local/bin/cheese-v4l2   # name used by an earlier version
     install -D -m 0644 system/org.gnome.Cheese.service /usr/local/share/dbus-1/services/org.gnome.Cheese.service
     echo "Cheese: will use V4L2 directly (quit any running Cheese first)"
 fi

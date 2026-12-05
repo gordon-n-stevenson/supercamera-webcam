@@ -1,5 +1,8 @@
 #!/bin/bash
-# Start Cheese without GStreamer's PipeWire and libcamera plugins, so it opens
+# Wrapper for Cheese, installed as /usr/local/bin/cheese so it comes before
+# /usr/bin/cheese in PATH (launchers that run the .desktop Exec=cheese), and
+# used by the D-Bus service override (GNOME Shell's app grid activates Cheese
+# over D-Bus). Starts Cheese without GStreamer's PipeWire and libcamera plugins, so it opens
 # cameras directly through V4L2 (v4l2src).
 #
 # Why: the endoscope's v4l2loopback device can't export DMA-BUFs, so PipeWire
@@ -12,7 +15,7 @@ set -euo pipefail
 
 libgst=$(ldconfig -p | awk '/libgstreamer-1\.0\.so\.0 /{print $NF; exit}')
 sysdir="$(dirname "$(readlink -f "$libgst")")/gstreamer-1.0"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/cheese-v4l2"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/supercamera-cheese"
 
 # Rebuild the plugin view on every start so plugin installs and upgrades are
 # picked up: links to every system plugin except PipeWire and libcamera.

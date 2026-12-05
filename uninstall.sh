@@ -11,7 +11,7 @@ rm -f /usr/local/bin/supercamera-bridge /usr/local/bin/supercamera-webcam \
       /usr/local/bin/supercamera-pipewire \
       /etc/systemd/user/supercamera-pipewire.service \
       /etc/wireplumber/main.lua.d/51-supercamera-hide-loopback.lua \
-      /usr/local/bin/cheese-v4l2 \
+      /usr/local/bin/cheese /usr/local/bin/cheese-v4l2 \
       /usr/local/share/dbus-1/services/org.gnome.Cheese.service \
       /usr/local/bin/snapshot \
       /usr/local/lib/supercamera-webcam/gstreamer-1.0/libgstpwcopy.so

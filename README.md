@@ -90,7 +90,7 @@ Then plug in the endoscope, or replug it if it was already connected.
 | `system/supercamera-webcam.service` | `/etc/systemd/system/` | runs the pipeline (`DynamicUser`, `video` group) |
 | `system/70-supercamera.rules` | `/etc/udev/rules.d/` | camera access + start the service on plug-in |
 | `system/supercamera-v4l2loopback.conf` | `/etc/modprobe.d/` | `/dev/video10`, label "Supercamera Endoscope", `exclusive_caps=1` |
-| `system/cheese-v4l2` + `system/org.gnome.Cheese.service` | `/usr/local/bin/`, `/usr/local/share/dbus-1/services/` | only if Cheese is installed: Cheese fix (see below) |
+| `system/cheese` + `system/org.gnome.Cheese.service` | `/usr/local/bin/`, `/usr/local/share/dbus-1/services/` | only if Cheese is installed: Cheese fix (see below) |
 | `gst-pwcopy/libgstpwcopy.so` + `system/snapshot` | `/usr/local/lib/supercamera-webcam/`, `/usr/local/bin/` | only if Snapshot is installed and the tracer was built: Snapshot fix (see below) |
 
 ## Check that it works
@@ -131,9 +131,10 @@ after a replug. What a debugger shows:
 
 The fixes, both installed automatically when the app is present:
 
-- **Cheese** can read cameras without PipeWire. `cheese-v4l2` starts it without GStreamer's
-  PipeWire and libcamera plugins, so it opens `/dev/video10` directly. A D-Bus service
-  override makes the app-grid launcher use it. Tested: 0 crashes in 8 launches, against
+- **Cheese** can read cameras without PipeWire. The `/usr/local/bin/cheese` wrapper starts it
+  without GStreamer's PipeWire and libcamera plugins, so it opens `/dev/video10` directly.
+  It comes first in `PATH`, and a D-Bus service override points the app grid at it too
+  (GNOME Shell starts Cheese over D-Bus, not through `PATH`). Tested: 0 crashes in 8 launches, against
   5 of 5 crashing through PipeWire. Side benefit: the built-in webcam is no longer listed
   twice.
 - **Snapshot** only reads cameras through PipeWire. `gst-pwcopy` is a small GStreamer tracer
