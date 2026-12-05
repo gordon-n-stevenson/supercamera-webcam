@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""
+Publish the endoscope's virtual webcam (/dev/video10, fed by
+supercamera-webcam.service) as a native PipeWire camera source, so
+PipeWire-based apps (Cheese, Snapshot, OBS, Firefox/Chrome PipeWire
+camera) see it. Runs in the user's session (PipeWire is per-user).
+
+Why: with v4l2loopback exclusive_caps=1 the device only turns into a
+capture device once the bridge streams, and PipeWire 1.0 / WirePlumber 0.4
+probe a V4L2 device's capabilities only once, so PipeWire's own V4L2
+source for it is missing or stale. Publishing ourselves avoids that.
+
+Waits for /dev/video10 to become a capture device, streams until it
+stops delivering (camera unplugged), then exits (systemd restarts it on
+the next plug).
+"""
+import fcntl
+import os
+import struct
+import sys
+import time
+
+import gi
+gi.require_version("Gst", "1.0")
+from gi.repository import GLib, Gst  # noqa: E402
+
+DEVICE = os.environ.get("SUPERCAMERA_V4L2_DEV", "/dev/video10")
+NAME = "Supercamera Endoscope"
+WAIT_SECONDS = 20
+# Published as MJPEG, like typical USB webcams. Raw formats crash the apps:
+# with PipeWire 1.0.5, Snapshot and Cheese keep raw frames queued after
+# PipeWire has reclaimed (unmapped) their buffers, then read freed memory
+# (core dumps: memcpy / ORC reads from unmapped addresses). With MJPEG the
+# app decodes into its own memory right away, as for the built-in camera.
+# (I420 additionally breaks pipewiresink on reconnect: "plane num not matching".)
+OUT_CAPS = "image/jpeg,width=640,height=480"
+JPEG_QUALITY = 90
+VIDIOC_QUERYCAP = 0x80685600
+V4L2_CAP_VIDEO_CAPTURE = 0x1
+
+
+def is_capture_device(path):
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        buf = bytearray(104)
+        fcntl.ioctl(fd, VIDIOC_QUERYCAP, buf)
+        device_caps = struct.unpack_from("<I", buf, 88)[0]
+        return bool(device_caps & V4L2_CAP_VIDEO_CAPTURE)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def log(msg):
+    print(f"supercamera-pipewire: {msg}", file=sys.stderr, flush=True)
+
+
+def main():
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not is_capture_device(DEVICE):
+        if time.monotonic() > deadline:
+            log(f"{DEVICE} is not delivering video (camera unplugged?)")
+            return 0  # nothing to publish; the next plug-in starts us again
+        time.sleep(0.5)
+
+    Gst.init(None)
+    src = Gst.ElementFactory.make("v4l2src")
+    src.set_property("device", DEVICE)
+    caps = Gst.ElementFactory.make("capsfilter")
+    caps.set_property("caps", Gst.Caps.from_string("video/x-raw,format=YUY2,width=640,height=480"))
+    convert = Gst.ElementFactory.make("jpegenc")
+    convert.set_property("quality", JPEG_QUALITY)
+    outcaps = Gst.ElementFactory.make("capsfilter")
+    outcaps.set_property("caps", Gst.Caps.from_string(OUT_CAPS))
+    sink = Gst.ElementFactory.make("pipewiresink")
+    sink.set_property("mode", "provide")
+    sink.set_property("client-name", "supercamera-pipewire")
+    props = Gst.Structure.new_empty("props")
+    for key, value in {
+        "media.class": "Video/Source",
+        "media.type": "Video",
+        "media.role": "Camera",
+        "node.name": "supercamera_endoscope",
+        "node.description": NAME,
+        "node.nick": NAME,
+    }.items():
+        props.set_value(key, value)
+    sink.set_property("stream-properties", props)
+
+    pipeline = Gst.Pipeline.new("supercamera-pipewire")
+    chain = (src, caps, convert, outcaps, sink)
+    for element in chain:
+        pipeline.add(element)
+    for a, b in zip(chain, chain[1:]):
+        if not a.link(b):
+            log(f"cannot link {a.get_name()} -> {b.get_name()}")
+            return 1
+
+    loop = GLib.MainLoop()
+    result = {"code": 0}
+
+    def on_message(_bus, msg):
+        if msg.type == Gst.MessageType.ERROR:
+            err, dbg = msg.parse_error()
+            log(f"error: {err.message} ({dbg})")
+            result["code"] = 1
+            loop.quit()
+        elif msg.type == Gst.MessageType.EOS:
+            log("end of stream")
+            loop.quit()
+
+    bus = pipeline.get_bus()
+    bus.add_signal_watch()
+    bus.connect("message", on_message)
+
+    # Watchdog: when the camera is unplugged the bridge stops, and with
+    # exclusive_caps=1 /dev/video10 stops being a capture device. (Not "no
+    # frames": with no PipeWire consumer the pipeline idles, which is fine.)
+    misses = {"n": 0}
+
+    def watchdog():
+        misses["n"] = 0 if is_capture_device(DEVICE) else misses["n"] + 1
+        if misses["n"] >= 2:
+            log(f"{DEVICE} stopped delivering video (camera unplugged), stopping")
+            loop.quit()
+            return False
+        return True
+
+    GLib.timeout_add(1000, watchdog)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: (loop.quit(), False)[1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, lambda: (loop.quit(), False)[1])
+
+    pipeline.set_state(Gst.State.PLAYING)
+    log(f"publishing {DEVICE} to PipeWire as '{NAME}'")
+    try:
+        loop.run()
+    finally:
+        pipeline.set_state(Gst.State.NULL)
+    return result["code"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

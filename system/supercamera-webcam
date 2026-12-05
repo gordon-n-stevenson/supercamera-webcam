@@ -1,0 +1,13 @@
+#!/bin/bash
+# Pipe the endoscope's JPEG frames into the v4l2loopback virtual webcam.
+set -o pipefail
+DEV="${SUPERCAMERA_V4L2_DEV:-/dev/video10}"
+if [[ ! -c "$DEV" ]]; then
+    echo "$DEV missing: is v4l2loopback loaded with video_nr=10? (see /etc/modprobe.d/supercamera-v4l2loopback.conf)" >&2
+    exit 1
+fi
+/usr/local/bin/supercamera-bridge | ffmpeg -hide_banner -loglevel warning -nostdin \
+    -fflags nobuffer -flags low_delay -analyzeduration 0 \
+    -use_wallclock_as_timestamps 1 -f mjpeg -i pipe:0 \
+    -vf zscale=rangein=full:range=limited,format=yuv422p,format=yuyv422 \
+    -fps_mode passthrough -f v4l2 "$DEV"

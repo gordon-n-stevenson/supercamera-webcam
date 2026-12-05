@@ -1,0 +1,13 @@
+[Unit]
+Description=Supercamera USB endoscope as virtual webcam (/dev/video10)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStartPre=+/usr/sbin/modprobe v4l2loopback
+ExecStart=/usr/local/bin/supercamera-webcam
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+SupplementaryGroups=video

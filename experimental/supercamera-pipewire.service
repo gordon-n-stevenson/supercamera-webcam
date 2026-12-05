@@ -1,0 +1,12 @@
+[Unit]
+Description=Supercamera endoscope as a PipeWire camera
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/supercamera-pipewire
+Restart=on-failure
+RestartSec=2

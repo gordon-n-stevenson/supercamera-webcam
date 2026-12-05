@@ -1,0 +1,5 @@
+# Geek szitman / Useeplus "supercamera" USB endoscope (non-UVC).
+# Let the video group and the logged-in user open it, and start the
+# virtual-webcam bridge whenever it is plugged in.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2ce3", ATTR{idProduct}=="3828", GROUP="video", MODE="0660", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_WANTS}+="supercamera-webcam.service"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0329", ATTR{idProduct}=="2022", GROUP="video", MODE="0660", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_WANTS}+="supercamera-webcam.service"

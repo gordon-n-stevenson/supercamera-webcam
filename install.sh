@@ -1,0 +1,29 @@
+#!/bin/bash
+# Install the supercamera virtual webcam. Run: sudo ./install.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+[[ -x supercamera-bridge ]] || { echo "build first: make" >&2; exit 1; }
+command -v ffmpeg >/dev/null || { echo "missing ffmpeg: apt install ffmpeg" >&2; exit 1; }
+ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' zscale ' ||
+    { echo "this ffmpeg lacks the zscale filter (libzimg); use the distro ffmpeg" >&2; exit 1; }
+modinfo v4l2loopback >/dev/null 2>&1 ||
+    { echo "missing v4l2loopback kernel module: apt install v4l2loopback-dkms (see README)" >&2; exit 1; }
+
+install -m 0755 supercamera-bridge          /usr/local/bin/supercamera-bridge
+install -m 0755 system/supercamera-webcam   /usr/local/bin/supercamera-webcam
+install -m 0644 system/supercamera-webcam.service /etc/systemd/system/supercamera-webcam.service
+install -m 0644 system/70-supercamera.rules /etc/udev/rules.d/70-supercamera.rules
+install -m 0644 system/supercamera-v4l2loopback.conf /etc/modprobe.d/supercamera-v4l2loopback.conf
+
+if lsmod | grep -q '^v4l2loopback'; then
+    echo "note: v4l2loopback already loaded; reloading with the new options"
+    modprobe -r v4l2loopback || echo "warning: could not unload v4l2loopback (in use?)" >&2
+fi
+modprobe v4l2loopback
+
+systemctl daemon-reload
+udevadm control --reload
+udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=2ce3
+udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=0329
+echo "installed. status: systemctl status supercamera-webcam"
