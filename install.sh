@@ -22,6 +22,12 @@ if [[ -x /usr/bin/cheese ]]; then
     install -m 0755 system/cheese /usr/local/bin/cheese
     rm -f /usr/local/bin/cheese-v4l2   # name used by an earlier version
     install -D -m 0644 system/org.gnome.Cheese.service /usr/local/share/dbus-1/services/org.gnome.Cheese.service
+    # A running session bus may not notice the new service dir until it reloads.
+    if [[ -n "${SUDO_USER:-}" && -S "/run/user/$(id -u "$SUDO_USER")/bus" ]]; then
+        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "$SUDO_USER")/bus" \
+            busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig \
+            >/dev/null 2>&1 || echo "note: log out and back in so the app grid uses the Cheese fix"
+    fi
     echo "Cheese: will use V4L2 directly (quit any running Cheese first)"
 fi
 
