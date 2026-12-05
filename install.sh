@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
 [[ -x supercamera-bridge ]] || { echo "build first: make" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "missing ffmpeg: apt install ffmpeg" >&2; exit 1; }
-ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' zscale ' ||
+ffmpeg -hide_banner -filters 2>/dev/null | grep ' zscale ' >/dev/null ||
     { echo "this ffmpeg lacks the zscale filter (libzimg); use the distro ffmpeg" >&2; exit 1; }
 modinfo v4l2loopback >/dev/null 2>&1 ||
     { echo "missing v4l2loopback kernel module: apt install v4l2loopback-dkms (see README)" >&2; exit 1; }
