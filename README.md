@@ -62,8 +62,10 @@ sudo apt install libgstreamer1.0-dev   # optional: only needed for the GNOME Sna
 modinfo v4l2loopback | grep -E '^(filename|version)'
 ```
 
-- Recent Ubuntu kernels ship it signed (package `linux-main-modules-v4l2loopback-$(uname -r)`).
-  If `modinfo` finds it, you're done. No DKMS and no Secure Boot key enrolment.
+- Ubuntu 24.04 kernels ship it signed, so there's no DKMS and no Secure Boot key enrolment.
+  The stock 6.8 kernel has it in the kernel package. The HWE kernels (6.11 and later) have it
+  in `linux-main-modules-v4l2loopback-$(uname -r)`, which `ubuntu-kernel-accessories` normally
+  installs. If `modinfo` doesn't find it on an HWE kernel, install that package.
 - Otherwise: `sudo apt install v4l2loopback-dkms`. With Secure Boot on, DKMS asks you to
   enrol a MOK key at the next reboot.
 - Fedora: `v4l2loopback` from RPM Fusion. Arch: `v4l2loopback-dkms`.
