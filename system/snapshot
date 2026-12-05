@@ -1,0 +1,9 @@
+#!/bin/bash
+# Wrapper for GNOME Snapshot, installed as /usr/local/bin/snapshot so it comes
+# before /usr/bin/snapshot in PATH (Snapshot's launcher runs plain "snapshot").
+# Loads the pwcopy tracer, which makes PipeWire's GStreamer source copy each
+# frame. Without that, Snapshot segfaults on the endoscope (PipeWire 1.0
+# use-after-free, see gst-pwcopy/pwcopy.c).
+export GST_PLUGIN_PATH_1_0="/usr/local/lib/supercamera-webcam/gstreamer-1.0${GST_PLUGIN_PATH_1_0:+:$GST_PLUGIN_PATH_1_0}"
+export GST_TRACERS="pwcopy${GST_TRACERS:+;$GST_TRACERS}"
+exec /usr/bin/snapshot "$@"

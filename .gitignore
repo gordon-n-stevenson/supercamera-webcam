@@ -1,3 +1,4 @@
 supercamera-bridge
 *.raw
 *.mjpeg
+gst-pwcopy/libgstpwcopy.so

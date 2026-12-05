@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.gnome.Cheese
+Exec=/usr/local/bin/cheese-v4l2 --gapplication-service

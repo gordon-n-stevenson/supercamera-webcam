@@ -1,0 +1,30 @@
+#!/bin/bash
+# Start Cheese without GStreamer's PipeWire and libcamera plugins, so it opens
+# cameras directly through V4L2 (v4l2src).
+#
+# Why: the endoscope's v4l2loopback device can't export DMA-BUFs, so PipeWire
+# hands its frames to apps in shared memory. Cheese restarts the stream while
+# starting up, and PipeWire 1.0's pipewiresrc frees that memory while frames
+# are still queued in the app, so Cheese segfaults. Reading /dev/video10
+# directly avoids PipeWire entirely. It also drops the duplicate entry that
+# the libcamera plugin adds for the built-in webcam.
+set -euo pipefail
+
+libgst=$(ldconfig -p | awk '/libgstreamer-1\.0\.so\.0 /{print $NF; exit}')
+sysdir="$(dirname "$(readlink -f "$libgst")")/gstreamer-1.0"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/cheese-v4l2"
+
+# Rebuild the plugin view on every start so plugin installs and upgrades are
+# picked up: links to every system plugin except PipeWire and libcamera.
+rm -rf "$cache/plugins"
+mkdir -p "$cache/plugins"
+for f in "$sysdir"/*.so; do
+    case "${f##*/}" in
+        libgstpipewire.so|libgstlibcamera.so) ;;
+        *) ln -s "$f" "$cache/plugins/" ;;
+    esac
+done
+
+export GST_PLUGIN_SYSTEM_PATH_1_0="$cache/plugins"
+export GST_REGISTRY_1_0="$cache/registry.bin"
+exec /usr/bin/cheese "$@"

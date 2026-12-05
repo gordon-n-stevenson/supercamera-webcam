@@ -28,3 +28,7 @@ the post-reboot success was luck, not a fix.
 
 Files here: the publisher script, its user unit, and a WirePlumber rule that hides
 PipeWire's own /dev/video10 source. Revisit on a newer PipeWire (1.2+).
+
+Resolved (later on 2026-12-05): the crashes are a PipeWire 1.0 use-after-free that hits raw
+frames from a device without DMA-BUF export. See "Why Cheese and Snapshot need a fix" in the
+top-level README. The fixes there (cheese-v4l2, gst-pwcopy) replace everything in this folder.

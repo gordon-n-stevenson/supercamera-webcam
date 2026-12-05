@@ -2,7 +2,8 @@
 
 Use a cheap **"Geek szitman supercamera" USB endoscope** as a normal webcam on Linux.
 Once installed, it shows up as **"Supercamera Endoscope"** (`/dev/video10`) in Zoom, Chrome,
-Cheese, `ffplay` and anything else that reads a V4L2 camera, as soon as you plug it in.
+Cheese, GNOME Snapshot ("Camera"), `ffplay` and anything else that reads a V4L2 camera, as
+soon as you plug it in.
 
 ```
 endoscope ──USB (vendor protocol)──▶ supercamera-bridge ──MJPEG──▶ ffmpeg ──YUYV──▶ v4l2loopback /dev/video10 ──▶ apps
@@ -16,11 +17,19 @@ $ lsusb | grep -iE '2ce3:3828|0329:2022'
 Bus 003 Device 003: ID 2ce3:3828 Geek szitman supercamera
 ```
 
-These endoscopes (sold under many brand names; the phone app is "Useeplus") are **not UVC
-cameras**. They speak a vendor-specific bulk-USB protocol (`com.useeplus.protocol`), so Linux
-has no driver for them. Plugging one in creates no `/dev/video*` device, and no webcam app
-sees it. Supported IDs: `2ce3:3828` and `0329:2022`. The camera delivers 640x480 MJPEG at
-about 20 fps.
+There's no real brand. It's a white-label module sold under many names, so go by what the
+device reports, not by the box:
+
+| What to check | Value |
+|---|---|
+| USB ID | `2ce3:3828` (a related model: `0329:2022`) |
+| Manufacturer / product strings | "Geek szitman" / "supercamera" |
+| Phone app it ships for | **UseePlus** (Android/iOS) |
+| USB interfaces (`lsusb -v`) | "iAP Interface" (Apple accessory protocol) and `com.useeplus.protocol` |
+
+These endoscopes are **not UVC cameras**. They speak a vendor-specific bulk-USB protocol, so
+Linux has no driver for them. Plugging one in creates no `/dev/video*` device, and no webcam
+app sees it. The camera delivers 640x480 MJPEG at about 20 fps.
 
 ## How it works
 
@@ -44,6 +53,7 @@ should work.
 
 ```bash
 sudo apt install build-essential libusb-1.0-0-dev ffmpeg
+sudo apt install libgstreamer1.0-dev   # optional: only needed for the GNOME Snapshot fix
 ```
 
 **v4l2loopback kernel module.** Check whether you already have it:
@@ -78,6 +88,8 @@ Then plug in the endoscope, or replug it if it was already connected.
 | `system/supercamera-webcam.service` | `/etc/systemd/system/` | runs the pipeline (`DynamicUser`, `video` group) |
 | `system/70-supercamera.rules` | `/etc/udev/rules.d/` | camera access + start the service on plug-in |
 | `system/supercamera-v4l2loopback.conf` | `/etc/modprobe.d/` | `/dev/video10`, label "Supercamera Endoscope", `exclusive_caps=1` |
+| `system/cheese-v4l2` + `system/org.gnome.Cheese.service` | `/usr/local/bin/`, `/usr/local/share/dbus-1/services/` | only if Cheese is installed: Cheese fix (see below) |
+| `gst-pwcopy/libgstpwcopy.so` + `system/snapshot` | `/usr/local/lib/supercamera-webcam/`, `/usr/local/bin/` | only if Snapshot is installed and the tracer was built: Snapshot fix (see below) |
 
 ## Check that it works
 
@@ -95,17 +107,40 @@ ffplay -f v4l2 /dev/video10                  # live picture
 |---|---|---|
 | Zoom, Chrome | works (tested) | pick "Supercamera Endoscope" |
 | `ffplay -f v4l2 /dev/video10` | works (tested) | |
-| Cheese 44, GNOME Snapshot 46 (via PipeWire) | **crash** on Ubuntu 24.04 | see below |
+| Cheese 44 | works with the fix `install.sh` adds | see below |
+| GNOME Snapshot 46 ("Camera", Ubuntu's default) | works with the fix `install.sh` adds | needs `libgstreamer1.0-dev` at build time |
 | guvcview, OBS, VLC, other V4L2 apps | should work, not tested | device `/dev/video10` |
 
-**Cheese and Snapshot are not supported on Ubuntu 24.04.** Both apps read the camera through
-PipeWire, and both segfault on the endoscope, usually within a second of opening it. Core
-dumps show the apps reading frame buffers after PipeWire has released them. Reading the
-same PipeWire stream with `gst-launch-1.0 pipewiresrc` works, and the bridge keeps
-streaming at 20 fps, so the bug is in the PipeWire 1.0.5 client path, not in this
-project. Cheese happened to work once right after a reboot, then crashed again after the
-endoscope was replugged. If you want a GNOME-style camera app, `guvcview` reads V4L2
-directly. Retest Cheese and Snapshot on PipeWire 1.2 or newer.
+### Why Cheese and Snapshot need a fix (Ubuntu 24.04, PipeWire 1.0)
+
+Without a fix, both apps segfault on the endoscope, usually within a second of opening it.
+It's a race, so it sometimes works (for example right after a reboot) and then crashes
+after a replug. What a debugger shows:
+
+- PipeWire hands the endoscope's frames to apps in shared memory. v4l2loopback can't export
+  DMA-BUFs (`EXPBUF not supported`), unlike a real UVC webcam.
+- While starting up, the apps restart the camera stream several times. Each restart unmaps
+  PipeWire's buffers.
+- Raw frames still waiting in an app-side queue then point at unmapped memory. The crash
+  is a `memcpy` in `gst_video_frame_copy` reading an address inside a just-unmapped
+  614 400-byte frame buffer.
+- Built-in webcams send MJPEG, which is decoded into new buffers straight away, so they
+  don't hit this.
+
+The fixes, both installed automatically when the app is present:
+
+- **Cheese** can read cameras without PipeWire. `cheese-v4l2` starts it without GStreamer's
+  PipeWire and libcamera plugins, so it opens `/dev/video10` directly. A D-Bus service
+  override makes the app-grid launcher use it. Tested: 0 crashes in 8 launches, against
+  5 of 5 crashing through PipeWire. Side benefit: the built-in webcam is no longer listed
+  twice.
+- **Snapshot** only reads cameras through PipeWire. `gst-pwcopy` is a small GStreamer tracer
+  that sets `always-copy=true` on every `pipewiresrc`, so each frame is copied into app-owned
+  memory (about 600 KB per frame). `/usr/local/bin/snapshot` loads it and comes first in
+  `PATH`. Tested: 0 crashes in 15 launches, against 5 of 10 crashing without it.
+
+The fixes only apply to apps started through these wrappers. Running `/usr/bin/cheese` or
+`/usr/bin/snapshot` directly bypasses them.
 
 The endoscope only appears in apps **while it is plugged in**. That comes from
 `exclusive_caps=1`.
@@ -118,18 +153,13 @@ unplug and replug the endoscope. If the unit hit its start limit, run
 `sudo systemctl reset-failed supercamera-webcam` first.
 
 **The built-in webcam shows up twice in Cheese**, once by name and once as something like
-`\_SB_.PC00.XHCI.RHUB.HS06-6:1.0-30c9:00ff`. This is not caused by this project.
-GStreamer's **libcamera** plugin (`gstreamer1.0-libcamera`) lists the same UVC camera a
-second time, next to PipeWire's entry. Both entries work, and you can just pick the named
-one. To get rid of the duplicate, remove the plugin. On Ubuntu GNOME Snapshot depends on it,
-so Snapshot goes too:
+`\_SB_.PC00.XHCI.RHUB.HS06-6:1.0-30c9:00ff`. GStreamer's **libcamera** plugin lists the same
+UVC camera a second time. The Cheese fix above removes the duplicate. If you still see it,
+Cheese was started without the fix (from a terminal as `/usr/bin/cheese`, or a Cheese
+instance was already running during install, in which case quit it and start it again).
 
-```bash
-sudo apt remove gstreamer1.0-libcamera gnome-snapshot
-```
-
-**Cheese/Snapshot crashes on every launch** after you once picked the endoscope in it. The app
-reopens the last camera it used. Reset it:
+**Cheese/Snapshot crashes on every launch** (without the fixes) after you once picked the
+endoscope in it. The app reopens the last camera it used. Reset it:
 
 ```bash
 gsettings reset org.gnome.Cheese camera
@@ -171,8 +201,8 @@ camera merges several protocol packets into one bulk transfer, or splits one pac
 two transfers. Upstream assumes one packet per transfer and loses sync. This bridge parses
 the USB data as a byte stream instead.
 
-`experimental/` holds an unfinished attempt to publish the camera straight to PipeWire,
-with notes on why it was shelved. `install.sh` does not install it.
+`experimental/` holds an earlier, abandoned attempt to fix the PipeWire apps by
+publishing the camera to PipeWire separately, with notes. `install.sh` does not install it.
 
 ## Uninstall
 

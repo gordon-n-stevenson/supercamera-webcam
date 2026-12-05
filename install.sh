@@ -16,6 +16,27 @@ install -m 0644 system/supercamera-webcam.service /etc/systemd/system/supercamer
 install -m 0644 system/70-supercamera.rules /etc/udev/rules.d/70-supercamera.rules
 install -m 0644 system/supercamera-v4l2loopback.conf /etc/modprobe.d/supercamera-v4l2loopback.conf
 
+# Cheese crashes on the endoscope when it reads it through PipeWire (see README);
+# make Cheese read cameras directly through V4L2 instead.
+if [[ -x /usr/bin/cheese ]]; then
+    install -m 0755 system/cheese-v4l2 /usr/local/bin/cheese-v4l2
+    install -D -m 0644 system/org.gnome.Cheese.service /usr/local/share/dbus-1/services/org.gnome.Cheese.service
+    echo "Cheese: will use V4L2 directly (quit any running Cheese first)"
+fi
+
+# GNOME Snapshot only reads cameras through PipeWire and crashes on the
+# endoscope there; the pwcopy tracer fixes that (see README).
+if [[ -x /usr/bin/snapshot ]]; then
+    if [[ -f gst-pwcopy/libgstpwcopy.so ]]; then
+        install -D -m 0644 gst-pwcopy/libgstpwcopy.so \
+            /usr/local/lib/supercamera-webcam/gstreamer-1.0/libgstpwcopy.so
+        install -m 0755 system/snapshot /usr/local/bin/snapshot
+        echo "Snapshot: crash fix installed (quit any running Snapshot first)"
+    else
+        echo "note: Snapshot will crash on the endoscope: apt install libgstreamer1.0-dev, make, rerun install.sh" >&2
+    fi
+fi
+
 if lsmod | grep -q '^v4l2loopback'; then
     echo "note: v4l2loopback already loaded; reloading with the new options"
     modprobe -r v4l2loopback || echo "warning: could not unload v4l2loopback (in use?)" >&2

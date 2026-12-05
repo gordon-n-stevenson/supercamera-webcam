@@ -10,7 +10,12 @@ rm -f /usr/local/bin/supercamera-bridge /usr/local/bin/supercamera-webcam \
       /etc/modprobe.d/supercamera-v4l2loopback.conf \
       /usr/local/bin/supercamera-pipewire \
       /etc/systemd/user/supercamera-pipewire.service \
-      /etc/wireplumber/main.lua.d/51-supercamera-hide-loopback.lua
+      /etc/wireplumber/main.lua.d/51-supercamera-hide-loopback.lua \
+      /usr/local/bin/cheese-v4l2 \
+      /usr/local/share/dbus-1/services/org.gnome.Cheese.service \
+      /usr/local/bin/snapshot \
+      /usr/local/lib/supercamera-webcam/gstreamer-1.0/libgstpwcopy.so
+rmdir /usr/local/lib/supercamera-webcam/gstreamer-1.0 /usr/local/lib/supercamera-webcam 2>/dev/null || true
 systemctl daemon-reload
 udevadm control --reload
 modprobe -r v4l2loopback 2>/dev/null || true
